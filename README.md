@@ -237,6 +237,8 @@ This includes
 To see an example of how this module can be used for special demand data, see `examples/demand/TPA.py`.
 For detailed documentation, users should look at the docstrings within the `src/depot/demand.py` file.
 
+The set of recognizable special-demand POIs is defined by `src/depot/special_demand_types.json`; [docs/special-demand-types.md](docs/special-demand-types.md) documents that taxonomy and how a point's type is recognized at runtime. How added points become distributed populations is covered in [docs/extra-demand.md](docs/extra-demand.md).
+
 ## Future plans
 - Incorporate the [US Demand Generator](https://github.com/rslurry/subwaybuilder-US-demand-data).
 

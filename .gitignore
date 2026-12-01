@@ -1,24 +1,64 @@
-# misc
-.venv*
-venv*
-node_modules
-package*
-__pycache__
+# ---------- Python ----------
+# byte-compiled / optimized / caches
+__pycache__/
+*.py[cod]
+*.so
 
-.vscode
+# virtual environments
+.venv/
+venv/
+env/
+Env/
 
-depot.egg-info
+# build / packaging artifacts
+build/
+dist/
+*.egg-info/
+.eggs/
+*.egg
 
-# Local things
-tmp
-local
+# test / coverage / type-check caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.tox/
+.nox/
 
-# AI stuff
-AGENTS.md
+# local files
+local/
 
-# city data input/export
-cities
 
-# map generation artifacts
+# ---------- Node / npm ----------
+node_modules/
+npm-debug.log*
+yarn-error.log*
+yarn*.log
+package-lock.json
+package.json
+
+
+# ---------- Map / GIS generation artifacts ----------
 *.osm.pbf
-data
+*.osm.json
+*.pbf
+*.geojson
+*.mbtiles
+*.pmtiles
+*.gz
+
+
+# ---------- Editors, IDEs & OS ----------
+.vscode/
+
+.idea/
+*.iml
+*.ipr
+*.iws
+
+.DS_Store
+Thumbs.db
+*.swp

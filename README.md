@@ -1,10 +1,12 @@
-## depot: a Python library of map-making utilities for Subway Builder
+# depot: a Python library of map-making utilities for Subway Builder
 
 ## Requirements
-This library requires a shell.  Windows users must use WSL.  No support is provided 
+
+This library requires a shell.  Windows users must use WSL.  No support is provided
 for a non-WSL approach, but savvy users may be able to figure one out.
 
 This library is confirmed to work with the following Python package versions:
+
 | Package            | Version       |
 | ------------------ |:-------------:|
 | python             | 3.13.9        |
@@ -29,7 +31,10 @@ This library is confirmed to work with the following Python package versions:
 Users can prepare a [conda](https://docs.conda.io/projects/conda/en/stable/index.html) 
 environment with these package versions using the supplied environment file:
 
-    conda env create -f environment.yml
+```bash
+conda env create -f environment.yml # default name: depot
+conda activate depot
+```
 
 For non-conda environment managers, ensure you have the appropriate versions listed 
 above along with any dependencies.  Users that do not already have a preferred 
@@ -40,6 +45,7 @@ to replicate the environment that is confirmed to work for this library.
 
 In addition to the Python environment, all of the following CLI programs must be 
 available within the path to create the non-demand files needed for custom maps:
+
 * node
 * [mapshaper](https://github.com/mbloch/mapshaper)
 * [osmium](https://osmcode.org/osmium-tool/)
@@ -57,9 +63,12 @@ it will be marked as missing).  The code will not run if any of these
 requirements are missing.
 
 ## Installation
-In the repo directory, run
 
-    pip install .
+With the `depot` environment active, run from the repo directory:
+
+```bash
+python -m pip install .
+```
 
 The library is now installed and can be imported.  See `examples/` for scripts 
 that use the library to build a map and generate special demand data.
@@ -74,6 +83,7 @@ custom maps, and manipulate an existing demand data file.
 This is handled through the `depot.maps.MapGen` class.
 
 #### `MapGen` inputs
+
 | Parameter          | Description       |
 | ------------------ |:-------------:|
 | `city`             | str. 2-4 character city code.        |
@@ -90,7 +100,7 @@ This is handled through the `depot.maps.MapGen` class.
 | `neighborhoods`    | list of str. Like cities, but for the highest zooms. Default: None         |
 | `cities_additional`        | str. Path/to/geojson file that contains label features to be shown at the lowest zoom levels. If None, it is not used. Default: None |
 | `suburbs_additional`       | str. Like `cities_additional`, but for medium zooms. |
-| `neighborhoods_additional` | str. `Like cities_additional`, but for the highest zooms. |
+| `neighborhoods_additional` | str. Like `cities_additional`, but for the highest zooms. |
 | `places_suffix`    | str. Suffix to add after the `place` tag when pulling labels from OSM. For example, if using Chinese labels, set this to "CN" to pull from `place:CN`. Default: "" |
 | `label_name_language`   | str or None. Controls which name field is used for label text. Use `prefer:<lang>` to try `name:<lang>` first and fall back to `name`, or `force:<lang>` to use only `name:<lang>`. Default: None |
 | `road_name_preferred_language`             | str or None. Preferred OSM language code suffix for road names in `roads.geojson`. For example, `en` prefers `name:en` and falls back to `name`. Default: None |
@@ -99,6 +109,9 @@ This is handled through the `depot.maps.MapGen` class.
 | `create_building_foundations`  | bool. Determines whether to calculate buildings foundations layer.  Increases PMTiles size, but enables the map layer ingame.  If False, a default foundation of 10 m is used and the ingame map layer is disabled. Default: True        |
 | `create_ocean_foundations`     | bool. Determines whether to calculate ocean foundations layer.  When enabled, tracks cannot be built within water, only above the water or below the sea/lake/river bed.  If False, players can build anywhere in the water without restriction.  When enabled, only slight increase to PMTiles size. Default: True        |
 | `reprocess_bathymetry_data`    | bool. Determines whether to read previously calculated bathymetric data if available or recalculate it fresh. Default: True        |
+| `include_canals_drains` | bool. Include OSM canal and drain waterways when processing bathymetry and water-bed collision depths. False excludes them from that processing; it does not control the rendered water layer. Default: False |
+| `resolve_edu_overlaps` | bool. Subtract school, college, and university zones from parks, and subtract water and aerodromes from those education zones. False preserves these overlaps. Default: True |
+| `resolve_retail_overlaps` | bool. Subtract retail zones from parks, and subtract water and aerodromes from retail zones. False preserves these overlaps. Default: True |
 | `color_military_like_aerodrome`  | bool. If True, military bases are colored on the map the same as airports. If False, it looks like any other ordinary tile. Default: True  |
 | `maxzoom`          | int. Maximum zoom level for maps. Default: 15         |
 | `ncores`           | int. Number of cores to use when processing tiles in parallel. Setting this to None will use all available cores. Default: 1         |
@@ -108,6 +121,7 @@ This is handled through the `depot.maps.MapGen` class.
 | `debug`            | bool. Determines whether to output additional info to the pmtiles file (may control more in the future). Default: False |
 
 #### `MapGen` methods that you care about
+
 | Class method                 | Description                                                    |
 | ---------------------------- |:--------------------------------------------------------------:|
 | `extract_base_data`          | osmium extract for base layers                                 |
@@ -117,8 +131,12 @@ This is handled through the `depot.maps.MapGen` class.
 | `add_labels`                 | Adds labels to the PMTiles file created by `generate_pmtiles`  |
 | `run_all`                    | Runs the above 5 methods consecutively                         |
 | `check_labels`               | Reports the types and number of places (available map labels)  |
+| `copy_output_artifacts(path='out/')` | Copies available registry artifacts, except demand data and config, into a directory relative to the city directory; call separately from `run_all()`. |
 
 These methods take no inputs; they use the user-provided inputs when initializing the object. 
+`process_roads_and_aeroways(roads_list=...)` optionally accepts a list of OSM highway
+types, and `copy_output_artifacts(path='out/')` accepts a destination path.
+The other methods listed above take no arguments.
 `extract_base_data` must be executed first; 
 `process_buildings` must be executed before `generate_pmtiles`; 
 and `generate_pmtiles` must be executed before `add_labels`.
@@ -129,6 +147,7 @@ frequency to inform what you categorize for `add_labels`.  Users may want to re-
 to decide which place tags should be in which categories.
 
 #### Labels
+
 Users may want to look at OSM's list of available 'place' keys: <https://wiki.openstreetmap.org/wiki/Key:place>
 The `check_labels` method reports what types of places are used in the map, and how often.
 
@@ -153,6 +172,7 @@ Experiment and see what provides the right amount of labeling.
 
 Depot offers the `depot.demand.DemandData` class to edit existing demand data files. 
 This includes
+
 - sanitizing demand data (validates general file structure, removes empty points/pops, ensures the points' popIds, jobs, and residents counts are consistent with the pop data),
 - scaling demand data,
 - adding special demand,
@@ -163,11 +183,31 @@ This includes
 To see an example of how this module can be used for special demand data, see `examples/demand/TPA.py`.
 For detailed documentation, users should look at the docstrings within the `src/depot/demand.py` file.
 
+### Preparing registry artifacts
+
+The following map artifacts are required by the Registry.
+
+- Produced by `MapGen`, (After `MapGen.run_all()` separately call `MapGen.copy_output_artifacts()` to collect):
+  - `buildings_index.bin.gz`
+  - `buildings_index.json.gz`
+  - `ocean_depth_index.json.gz` (generated when `create_ocean_foundations=True`)
+  - `roads.geojson`
+  - `runways_taxiways.geojson`
+  - `<CITY>.pmtiles`
+  - `<CITY>_foundations.pmtiles` (generated when `create_building_foundations=True`)
+- Produced by `DemandData`:
+  - `config.json` (from `DemandData.create_config(...)`)
+  - `demand_data.json` (from `DemandData.save(fdemand=...)`)
+
+`.geojson` and `.json` files can be (optionally) manually gzipped, but it is not necessary.
+
 ## Future plans
+
 - Incorporate the [US Demand Generator](https://github.com/rslurry/subwaybuilder-US-demand-data).
 
 ## Contributions
-This tool is designed to serve the needs of the map-making community. 
+
+This tool is designed to serve the needs of the map-making community.
 Feel free to submit Pull Requests with new features, optimizations, etc.
 
 ## Questions?  Issues?  Requests?

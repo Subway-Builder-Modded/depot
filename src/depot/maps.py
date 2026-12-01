@@ -39,6 +39,7 @@ class MapGen:
     Methods
     -------
     run_all : Runs all steps to make map files.
+    copy_output_artifacts : Copies registry map artifacts into a separate directory.
     _run_command : Helper to run shell commands safely.
     _merge_osmpbf_files : Merges multiple input .osm.pbf files into one.
     extract_base_data : osmium extract for base layers.
@@ -113,7 +114,9 @@ class MapGen:
                        reprocess_bathymetry_data=False, 
                        color_military_like_aerodrome=True,
                        maxzoom=15, 
-                       ncores=1, RAM=4, cleanup_files=True, verb=True, debug=False):
+                       ncores=1, RAM=4, cleanup_files=True, verb=True, debug=False,
+                       include_canals_drains=False,
+                       resolve_edu_overlaps=True, resolve_retail_overlaps=True):
         """
         Inputs
         ------
@@ -230,6 +233,18 @@ class MapGen:
         debug: bool. Determines whether to output some additional details to 
                      the pmtiles file that are not needed but can be helpful.
                      Default: False
+        include_canals_drains: bool. If True, OSM `canal` and `drain` waterway 
+                                   features are included in the water layer. If 
+                                   False, they are excluded (treated as land).
+                                   Default: False
+        resolve_edu_overlaps: bool. If True, remove parks from school, college,
+                                   and university zones, and clip these zones
+                                   against water and aerodromes. If False,
+                                   preserve their overlaps. Default: True
+        resolve_retail_overlaps: bool. If True, remove parks from retail zones
+                                      and clip retail against water and
+                                      aerodromes. If False, preserve their
+                                      overlaps. Default: True
         """
         self.verb = bool(verb)
         self.debug = bool(debug)
@@ -258,7 +273,10 @@ class MapGen:
         self.create_building_foundations = bool(create_building_foundations)
         self.create_ocean_foundations = bool(create_ocean_foundations)
         self.reprocess_bathymetry_data = bool(reprocess_bathymetry_data)
+        self.include_canals_drains = bool(include_canals_drains)
         self.color_military_like_aerodrome = bool(color_military_like_aerodrome)
+        self.resolve_edu_overlaps = bool(resolve_edu_overlaps)
+        self.resolve_retail_overlaps = bool(resolve_retail_overlaps)
         self.maxzoom = int(maxzoom)
         self.ncores = ncores
         self.RAM = RAM # Multiplied by 1000 in the setter to convert GB -> MB
@@ -318,7 +336,10 @@ class MapGen:
             print(f"create_building_foundations  : {self.create_building_foundations}")
             print(f"create_ocean_foundations     : {self.create_ocean_foundations}")
             print(f"reprocess_bathymetry_data    : {self.reprocess_bathymetry_data}")
+            print(f"include_canals_drains        : {self.include_canals_drains}")
             print(f"color_military_like_aerodrome: {self.color_military_like_aerodrome}")
+            print(f"resolve_edu_overlaps         : {self.resolve_edu_overlaps}")
+            print(f"resolve_retail_overlaps      : {self.resolve_retail_overlaps}")
             print(f"building_index_filter_size   : {self.building_index_filter_size} m2")
             print(f"building_tile_filter_size    : {self.building_tile_filter_size} m2")
             print(f"max_building_tile_size       : {self.max_building_tile_size}")
@@ -337,6 +358,57 @@ class MapGen:
         self.process_roads_and_aeroways()
         self.generate_pmtiles()
         self.add_labels()
+
+    def copy_output_artifacts(self, path='out/'):
+        """Copy available registry artifacts from city_dir to a relative path.
+
+        path: str or path-like. Destination relative to the city's directory.
+              Created if needed. Default: 'out/'.
+
+        Copies the registry artifacts listed in README.md, except demand data
+        and config.json.
+        For roads and runways/taxiways, prefer GeoJSON and fall back to .geojson.gz.
+        Existing destination files with matching names are overwritten; other
+        files are preserved. Missing source artifacts produce a warning.
+        Returns a list of copied destination paths. Not called by run_all().
+        """
+        path = os.fspath(path)
+        if os.path.isabs(path):
+            raise ValueError("path must be relative to the city's directory.")
+        destination = os.path.abspath(os.path.join(self.city_dir, path))
+        if os.path.realpath(destination) == os.path.realpath(self.city_dir):
+            raise ValueError("Destination must differ from the city's directory.")
+
+        artifacts = [
+            ('buildings_index.bin.gz',),
+            ('buildings_index.json.gz',),
+            ('ocean_depth_index.json.gz',),
+            ('roads.geojson', 'roads.geojson.gz'),
+            ('runways_taxiways.geojson', 'runways_taxiways.geojson.gz'),
+            (f'{self.city}.pmtiles',),
+            (f'{self.city}_foundations.pmtiles',),
+        ]
+        os.makedirs(destination, exist_ok=True)
+        copied = []
+        missing = []
+        for alternatives in artifacts:
+            filename = next((name for name in alternatives
+                             if os.path.isfile(os.path.join(self.city_dir, name))), None)
+            if filename is None:
+                missing.append(' or '.join(alternatives))
+                continue
+            source = os.path.join(self.city_dir, filename)
+            target = os.path.join(destination, filename)
+            shutil.copy2(source, target)
+            copied.append(target)
+
+        if missing:
+            print(
+                f"Missing registry artifacts in {self.city_dir}: {', '.join(missing)}",
+            )
+        if self.verb:
+            print(f"Copied {len(copied)} registry artifacts to {destination}")
+        return copied
     
     def _run_command(self, cmd, cwd=None):
         """
@@ -1518,6 +1590,11 @@ class MapGen:
                     feature_kind = props.get('kind', props.get('class', ''))
                     if feature_kind == 'ditch':
                         continue
+
+                    # Added
+                    if not self.include_canals_drains and \
+                            feature_kind in ('canal', 'drain'):
+                        continue
                     
                     raw_geom = feature['geometry']
                     try:
@@ -2140,12 +2217,21 @@ class MapGen:
             if aerodrome_geoms:
                 aerodrome_mask = unary_union(aerodrome_geoms)
         
-        # Build commercial mask
+        # Commercial always resolves overlaps; education and retail are optional.
+        # Education uses 'type' rather than 'kind' in the game's tile schema.
+        overlap_kinds = {"commercial"}
+        if self.resolve_edu_overlaps:
+            overlap_kinds.add("college")
+        if self.resolve_retail_overlaps:
+            overlap_kinds.add("retail")
+
+        # Build the mask of zones to subtract from parks.
         commercial_mask = None
         if "commercial" in new_layers_data:
             commercial_geoms = []
             for feat in new_layers_data["commercial"]:
-                if feat["properties"].get("kind") == "commercial":
+                props = feat["properties"]
+                if (props.get("kind") or props.get("type")) in overlap_kinds:
                     a_geom = shape(feat["geometry"]).intersection(tile_bounds)
                     if not a_geom.is_empty:
                         if not a_geom.is_valid:
@@ -2200,7 +2286,7 @@ class MapGen:
                         if not geom.is_valid:
                             geom = geom.buffer(0)
                 
-                # Subtract commercial from parks
+                # Subtract commercial and enabled education/retail zones from parks
                 if kind == "park" and commercial_mask is not None and not commercial_mask.is_empty:
                     if geom.intersects(commercial_mask):
                         geom = geom.difference(commercial_mask)
@@ -2223,13 +2309,14 @@ class MapGen:
                 
             new_layers_data["landuse"] = kept
         
-        # Subtract water and aerodrome from commercial
+        # Subtract water and aerodromes from commercial and enabled zone types.
         if "commercial" in new_layers_data:
             kept = []
             for feat in new_layers_data["commercial"]:
-                kind = feat["properties"].get("kind")
+                props = feat["properties"]
+                kind = props.get("kind") or props.get("type")
                 
-                if kind not in ["commercial"]:
+                if kind not in overlap_kinds:
                     kept.append(feat)
                     continue
                 
@@ -2248,7 +2335,7 @@ class MapGen:
                             geom = geom.buffer(0)
                 
                 # Subtract aerodromes from commercial
-                if kind == "commercial" and aerodrome_mask is not None and not aerodrome_mask.is_empty:
+                if aerodrome_mask is not None and not aerodrome_mask.is_empty:
                     if geom.intersects(aerodrome_mask):
                         geom = geom.difference(aerodrome_mask)
                         if not geom.is_valid:

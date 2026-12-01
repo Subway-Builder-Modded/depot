@@ -1,7 +1,6 @@
 import sys, os
 import subprocess
 import shutil
-import warnings
 import requests
 import httpx
 import json
@@ -404,9 +403,8 @@ class MapGen:
             copied.append(target)
 
         if missing:
-            warnings.warn(
+            print(
                 f"Missing registry artifacts in {self.city_dir}: {', '.join(missing)}",
-                stacklevel=2,
             )
         if self.verb:
             print(f"Copied {len(copied)} registry artifacts to {destination}")
